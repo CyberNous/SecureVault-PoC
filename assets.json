@@ -1,0 +1,20 @@
+{
+    "registered_devices": [
+        {
+            "serial_number": "0401392d344d35764fa642f0ed3346f8e5a84b8faf6d5a7f43d1106416d13cfeb61e00000000000000000000a12fb4afff911a1881558107c5310acb",
+            "vendor": "USB",
+            "model": "SanDisk_3.2Gen1",
+            "owner": "Admin_safe",
+            "registered_at": "2025-12-02 13:41:14",
+            "status": "ACTIVE"
+        },
+        {
+            "serial_number": "FF0F1A4A",
+            "vendor": "Generic",
+            "model": "Mass_Storage",
+            "owner": "Aharon.s",
+            "registered_at": "2025-12-03 16:40:38",
+            "status": "ACTIVE"
+        }
+    ]
+}

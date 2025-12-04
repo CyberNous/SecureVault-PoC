@@ -1,0 +1,100 @@
+#!/bin/bash
+
+# --------------------------
+# KONFIGURATION & PFADE
+# --------------------------
+DB_FILE="assets.json"
+CONTAINER_PATH="/home/victus/Projekt_SecureVault/Cloud_Drive/vault_container.dat"
+MOUNT_POINT="/home/victus/Projekt_SecureVault/Local_Safe"
+LUKS_MAPPING_NAME="secure_vault_mapped"
+
+# WICHTIG: Der Pfad zum Schlüssel 
+KEY_FILE_PATH="/run/media/victus/PINKERSTICK/SecureVault_KeyChain/master_key.key"
+
+
+# --------------------------
+# 1. AUTHENTIFIZIERUNG: REGISTRIERTER STICK-CHECK (WHITELIST)
+# --------------------------
+# Liest die Seriennummern aller angeschlossenen USB-Geräte aus
+CONNECTED_SERIALS=$(lsusb -v 2>/dev/null | awk '/iSerial/ {print $2}')
+IS_AUTHORIZED=0
+
+# Lade die Whitelist (assets.json) und extrahiere die Seriennummern
+WHITELIST=$(cat $DB_FILE | grep -o '"serial_number": "[^"]*' | awk -F '"' '{print $4}')
+
+# Prüfe, ob eine der gefundenen Serials in unserer Whitelist ist
+for SERIAL in $CONNECTED_SERIALS; do
+    if echo "$WHITELIST" | grep -q "$SERIAL"; then
+        echo "[INFO] Autorisierter Hardware-Token ($SERIAL) gefunden."
+        IS_AUTHORIZED=1
+        break
+    fi
+done
+
+if [ $IS_AUTHORIZED -eq 0 ]; then
+    echo "----------------------------------------------------"
+    echo "[ALARM] ZUGRIFF VERWEIGERT: Kein autorisierter Token gefunden."
+    echo "----------------------------------------------------"
+    # Logging des Vorfalls
+    echo "$(date) [CRITICAL] Access denied: No authorized USB token found." >> "$HOME/Projekt_SecureVault/Logs/access_log.txt"
+    exit 1
+fi
+
+
+# --------------------------
+# 2. SCHLÜSSEL-PRÜFUNG UND ENTSCHLÜSSELUNG (MODUS A)
+# --------------------------
+
+# Wir prüfen, ob der Schlüssel am erwarteten Ort liegt (Token muss gesteckt sein)
+if [ ! -f "$KEY_FILE_PATH" ]; then
+    echo "[FEHLER] Master-Key-Datei nicht gefunden!"
+    echo "Gesucht wurde hier: $KEY_FILE_PATH"
+    echo "Ist der Stick 'PINKERSTICK' eingesteckt?"
+    exit 1
+fi
+
+echo "[INFO] Schlüssel gefunden. Entschlüssele Container..."
+
+# Versuche den Container zu öffnen
+# sudo wird hier benötigt, da cryptsetup Root-Rechte braucht
+sudo cryptsetup luksOpen "$CONTAINER_PATH" "$LUKS_MAPPING_NAME" --key-file "$KEY_FILE_PATH"
+
+if [ $? -ne 0 ]; then
+    echo "[FEHLER] Entschlüsselung fehlgeschlagen."
+    echo "Mögliche Gründe: Container bereits offen, falscher Key oder Dateifehler."
+    exit 1
+fi
+
+
+# --------------------------
+# 3. DATEISYSTEM EINHÄNGEN (MOUNT)
+# --------------------------
+
+# Falls wir das allererste Mal starten, müsste man formatieren.
+# Da wir das noch nicht gemacht haben, prüfen wir, ob wir formatieren müssen:
+# (Automatischer Check: Wenn mount fehlschlägt, bieten wir Formatierung an)
+
+echo "[INFO] Hänge SecureVault nach $MOUNT_POINT ein..."
+
+# Versuch zu mounten
+sudo mount -o umask=000  /dev/mapper/"$LUKS_MAPPING_NAME" "$MOUNT_POINT" 2>/dev/null
+
+if [ $? -ne 0 ]; then
+    echo "[ACHTUNG] Konnte nicht mounten. Das Dateisystem scheint neu zu sein."
+    echo "Erstelle ext4 Dateisystem im Tresor (nur beim ersten Mal nötig)..."
+    sudo mkfs.ext4 /dev/mapper/"$LUKS_MAPPING_NAME"
+    
+    echo "Versuche erneut zu mounten..."
+    sudo mount /dev/mapper/"$LUKS_MAPPING_NAME" "$MOUNT_POINT"
+    
+    if [ $? -eq 0 ]; then
+        echo "[ERFOLG] Dateisystem erstellt und eingehängt!"
+    else
+        echo "[FEHLER] Konnte auch nach Formatierung nicht mounten."
+        exit 1
+    fi
+fi
+
+echo "----------------------------------------------------"
+echo "[ERFOLG] SecureVault bereit. Daten liegen in: $MOUNT_POINT"
+echo "----------------------------------------------------"

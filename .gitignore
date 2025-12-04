@@ -1,0 +1,21 @@
+# Geheime Schlüssel ignorieren
+*.key
+*.BACKUP
+
+# Große Container-Dateien ignorieren
+Cloud_Drive/
+*.dat
+
+# Logs ignorieren (wollen wir nicht öffentlich haben)
+Logs/
+
+# Den Mount-Point ignorieren (der Inhalt gehört nicht ins Repo)
+Local_Safe/
+Hardware_Token_Mount/
+
+# Python Cache ignorieren
+__pycache__/
+*.pyc
+
+# Systemdateien
+.DS_Store
